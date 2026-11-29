@@ -49,6 +49,15 @@ def test_station_board_parses_local_departures_instead_of_destination_times():
     assert erail.parse_station_board("<p>CLT SBC EXPRESS16512, 13.05 hr</p><p>17.30</p>")[0] == [("16512", 1050)]
 
 
+def test_station_board_reads_the_structured_data_train_rows():
+    html = ("<tr data-train='26651_ERS VANDEBHARAT_SBC_ERS_29-Nov-2026_05:10_29-Nov-2026_13:50_08.40 hr_638 km_'>"
+            "<td>26651</td></tr><div data-train='26651_ERS VANDEBHARAT_SBC_ERS_x_05:10_'></div>"
+            "<tr data-train=\"16231_CUPJ MYS EXP_SBC_MYS_29-Nov-2026_05:40_29-Nov-2026_08:35_\"></tr>")
+    rows, names = erail.parse_station_board(html)
+    assert rows == [("26651", 5 * 60 + 10), ("16231", 5 * 60 + 40)]
+    assert names == {"26651": "ERS VANDEBHARAT", "16231": "CUPJ MYS EXP"}
+
+
 def test_station_boards_are_cached_and_also_supply_train_names():
     session = _Session([_Resp(200, _BOARD)])
     assert asyncio.run(erail.station_rows(session, "PAY", "Payyanur"))[0] == ("16512", 1050)

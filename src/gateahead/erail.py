@@ -81,8 +81,27 @@ _BOARD_TRAIN = re.compile(r"(?P<name>[A-Z][A-Z0-9 &()./'–-]{1,120}?)\s*(?P<num
 _BOARD_CLOCK = re.compile(r"\b(?:[01]?\d|2[0-3])[.:][0-5]\d\b")
 
 
+_DATA_TRAIN = re.compile(r"""data-train=(['"])(?P<value>\d{5}_[^'"]*)\1""")
+
+
+def _parse_data_train(html: str) -> tuple[list[tuple[str, int | None]], dict[str, str]]:
+    """Read eRail's structured row attribute: number_name_from_to_date_departure_..."""
+    rows: list[tuple[str, int | None]] = []
+    names: dict[str, str] = {}
+    for match in _DATA_TRAIN.finditer(html):
+        fields = match["value"].split("_")
+        if len(fields) < 6 or fields[0] in names:
+            continue
+        names[fields[0]] = " ".join(fields[1].split())
+        rows.append((fields[0], _clock_minutes(fields[5])))
+    return rows, names
+
+
 def parse_station_board(html: str) -> tuple[list[tuple[str, int | None]], dict[str, str]]:
     """Read the station's server-rendered departures, including single-stop expresses."""
+    rows, names = _parse_data_train(html)
+    if rows:
+        return rows, names
     parser = _BoardText()
     parser.feed(html)
     plain = "\n".join(parser.parts)
