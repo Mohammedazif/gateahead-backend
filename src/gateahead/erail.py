@@ -6,6 +6,8 @@ from html.parser import HTMLParser
 
 import aiohttp
 
+from gateahead.upstream import railyatri_proxy
+
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"
 }
@@ -199,31 +201,39 @@ async def station_rows(session: aiohttp.ClientSession, code: str, name: str, *, 
         return hit[1]
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or code.lower()
     station = f"{slug}-{code}"
-    attempts = []
-    providers = [("erail", f"https://erail.in/trains-between-stations/{station}/{station}"),
-                 ("railyatri", f"https://www.railyatri.in/stations/{slug}-{code.lower()}")]
-    for provider, url in providers:
+    # RailYatri lists the trains that pass a station without stopping, which
+    # level crossings need; eRail lists only halts. Ask both and combine them.
+    providers = [("railyatri", f"https://www.railyatri.in/stations/{slug}-{code.lower()}", railyatri_proxy()),
+                 ("erail", f"https://erail.in/trains-between-stations/{station}/{station}", None)]
+    attempts, merged, names, sources = [], {}, {}, []
+    for provider, url, proxy in providers:
         error = ""
         try:
-            async with session.get(url, headers=_HEADERS, timeout=aiohttp.ClientTimeout(total=15)) as response:
+            async with session.get(url, headers=_HEADERS, timeout=aiohttp.ClientTimeout(total=15), proxy=proxy) as response:
                 if response.status != 200:
                     error = f"http_{response.status}"
                 else:
                     html = await response.text()
-                    rows, names = parse_station_board(html) if provider == "erail" else parse_railyatri_board(html, code)
+                    rows, found = parse_station_board(html) if provider == "erail" else parse_railyatri_board(html, code)
                     if rows:
-                        attempts.append((provider, ""))
-                        found = TrainRows(rows, source=provider, attempts=attempts)
-                        _cache[key] = (time.monotonic(), found)
-                        _names.update(names)
-                        return found
-                    error = "unparseable_board"
+                        sources.append(provider)
+                        for number, clock in rows:
+                            merged.setdefault(number, clock)
+                        for number, label in found.items():
+                            names.setdefault(number, label)
+                    else:
+                        error = "unparseable_board"
         except TimeoutError:
             error = "timeout"
         except (aiohttp.ClientError, ValueError):
             error = "network_or_invalid_response"
         attempts.append((provider, error))
-    return TrainRows(unavailable=True, error="; ".join(f"{p}:{e}" for p, e in attempts), attempts=attempts)
+    if not merged:
+        return TrainRows(unavailable=True, error="; ".join(f"{p}:{e}" for p, e in attempts), attempts=attempts)
+    found_rows = TrainRows(list(merged.items()), source="+".join(sources), attempts=attempts)
+    _cache[key] = (time.monotonic(), found_rows)
+    _names.update(names)
+    return found_rows
 
 
 async def train_rows(

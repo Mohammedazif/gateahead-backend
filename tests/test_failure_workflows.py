@@ -239,7 +239,7 @@ def test_discovery_http_failure_is_not_a_valid_empty_response(kind, status, monk
 
     class Session:
         def __init__(self):
-            self.responses = iter([broken, broken, healthy] if kind == "board" else [broken, healthy])
+            self.responses = iter([broken, broken, broken, healthy] if kind == "board" else [broken, healthy])
 
         def get(self, *args, **kwargs):
             return next(self.responses)

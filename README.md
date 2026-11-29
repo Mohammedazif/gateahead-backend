@@ -144,6 +144,8 @@ Render disks belong to a single service instance ([disk documentation](https://r
 
 The Docker image now uses this runtime by default. Native Python services can use `pip install .` as the build command and `python -m gateahead.runtime` as the start command. `python -m gateahead.runtime --check-config` validates storage and lists planned services without starting them or revealing the Telegram token. To run the bot in that same instance, configure `TELEGRAM_BOT_TOKEN` and explicitly set `GATEAHEAD_ENABLE_BOT=true`; leave it false for API and worker only. Stop any separate bot using the same token before enabling this one.
 
+RailYatri returns HTTP 403 to requests from Render's addresses, which stops station boards, timetables and live status. Set `GATEAHEAD_RAILYATRI_PROXY` to an HTTP proxy URL (for example `http://user:pass@host:port`) whose addresses RailYatri accepts; only RailYatri requests use it. Without it the station board falls back to eRail, which lists only trains that halt at the station.
+
 `render.yaml` is a proposed configuration for this separately versioned backend repository. It specifies one service instance, a paid `starter` plan and a 1 GB persistent disk at `/var/lib/gateahead`; review these settings against the existing service before applying. Updating the existing service retains its public URL. Creating a different service can require changing the frontend proxy. Mount the disk and set `GATEAHEAD_DATA` to that mount before launching the runtime. Import an existing database using `python -m gateahead.database /path/to/source.db` on the service when the source is available there. The consolidated local database is not embedded in the Docker image.
 
 After deployment, run these commands from Render's service shell:

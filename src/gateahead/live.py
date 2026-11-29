@@ -16,6 +16,7 @@ from gateahead.clock import INDIA
 from gateahead.models import Direction, TrainPosition
 from gateahead.predict import REPORT_FRESH_MIN
 from gateahead.snapshots import SnapshotCache
+from gateahead.upstream import railyatri_proxy
 
 _NEXT_DATA = re.compile(
     r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>',
@@ -271,6 +272,7 @@ async def _fetch_lts_api(session: aiohttp.ClientSession, train_number: str, day:
             },
             headers={**_HEADERS, "Accept": "application/json"},
             timeout=timeout,
+            proxy=railyatri_proxy(),
         ) as response:
             if response.status != 200:
                 return None
@@ -300,7 +302,7 @@ async def _fetch_lts_page(
         url += f"?startDate={start.isoformat()}"
     timeout = aiohttp.ClientTimeout(total=25)
     try:
-        async with session.get(url, headers=_HEADERS, timeout=timeout) as response:
+        async with session.get(url, headers=_HEADERS, timeout=timeout, proxy=railyatri_proxy()) as response:
             if response.status != 200:
                 return None
             html = await response.text()

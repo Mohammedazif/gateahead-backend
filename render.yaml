@@ -20,3 +20,6 @@ services:
         value: "false"
       - key: WEB_ORIGIN
         sync: false
+      # RailYatri refuses Render's addresses; route its requests through this proxy URL.
+      - key: GATEAHEAD_RAILYATRI_PROXY
+        sync: false

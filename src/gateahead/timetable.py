@@ -14,6 +14,7 @@ from gateahead.geo import along_route, closest_on_segment, km as geo_km
 from gateahead.halts import clean_code
 from gateahead.models import Crossing, RouteStop, SavedRoute, TrainPosition
 from gateahead.predict import PASS_GRACE_MIN, REPORT_FRESH_MIN, classify
+from gateahead.upstream import railyatri_proxy
 
 _URL = "https://www.railyatri.in/time-table/{number}"
 _NEXT = re.compile(
@@ -746,6 +747,7 @@ async def fetch_timetable(session: aiohttp.ClientSession, train_number: str) -> 
             _URL.format(number=train_number),
             headers=_HEADERS,
             timeout=timeout,
+            proxy=railyatri_proxy(),
         ) as response:
             if response.status != 200:
                 return SavedRoute([])

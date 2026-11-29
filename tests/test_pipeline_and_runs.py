@@ -182,11 +182,11 @@ class Session:
 
 def test_failed_board_recovers_through_verified_station_table(monkeypatch):
     monkeypatch.setattr(erail, "_cache", {})
-    session = Session(Response(429), Response(200, RY_BOARD))
+    session = Session(Response(200, RY_BOARD), Response(429))
     rows = asyncio.run(erail.station_rows(session, "PAY", "Payyanur"))
     assert rows == [("06478", 1155), ("16603", 1135)]
     assert rows.source == "railyatri"
-    assert rows.attempts == [("erail", "http_429"), ("railyatri", "")]
+    assert rows.attempts == [("railyatri", ""), ("erail", "http_429")]
     assert erail.known_train_names(["06478"])["06478"] == "Mangalore Special"
     assert erail.parse_railyatri_board(RY_BOARD, "CAN")[0] == []
     assert erail.parse_railyatri_board("<h1>Payyanur (PAY)</h1><table><td>16603 12:00</td></table>", "PAY")[0] == []

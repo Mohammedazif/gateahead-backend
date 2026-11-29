@@ -59,20 +59,32 @@ def test_station_board_reads_the_structured_data_train_rows():
 
 
 def test_station_boards_are_cached_and_also_supply_train_names():
-    session = _Session([_Resp(200, _BOARD)])
+    session = _Session([_Resp(403), _Resp(200, _BOARD)])
     assert asyncio.run(erail.station_rows(session, "PAY", "Payyanur"))[0] == ("16512", 1050)
     assert asyncio.run(erail.station_rows(session, "pay", "Payyanur"))[0] == ("16512", 1050)
-    assert session.calls == 1
+    assert session.calls == 2
     assert erail.known_train_names(["16512"]) == {"16512": "CLT SBC EXPRESS"}
 
 
 def test_a_failed_or_unreadable_board_is_not_cached_as_no_trains():
     session = _Session([_Resp(500), _Resp(500), _Resp(200, "<html>Loading...</html>"),
-                        _Resp(200, "<html>Loading...</html>"), _Resp(200, _BOARD)])
+                        _Resp(200, "<html>Loading...</html>"), _Resp(500), _Resp(200, _BOARD)])
     assert asyncio.run(erail.station_rows(session, "PAY", "Payyanur")) == []
     assert asyncio.run(erail.station_rows(session, "PAY", "Payyanur")) == []
     assert asyncio.run(erail.station_rows(session, "PAY", "Payyanur"))[0][0] == "16512"
-    assert session.calls == 5
+    assert session.calls == 6
+
+
+def test_station_board_combines_railyatri_passing_trains_with_erail_halts():
+    railyatri = ("<h1>Payyanur (PAY) Railway Station</h1><table>"
+                 "<tr><th>Train Name/No.</th><th>Arrives</th><th>Departs</th></tr>"
+                 "<tr><td>Vande Bharat Express (20634)</td><td>10:02</td><td>10:02</td></tr>"
+                 "<tr><td>CLT SBC EXPRESS (16512)</td><td>17:29</td><td>17:31</td></tr></table>")
+    session = _Session([_Resp(200, railyatri), _Resp(200, _BOARD)])
+    rows = asyncio.run(erail.station_rows(session, "PAY", "Payyanur"))
+    assert rows == [("20634", 602), ("16512", 1051), ("16603", 1153)]
+    assert rows.source == "railyatri+erail" and rows.attempts == [("railyatri", ""), ("erail", "")]
+    assert erail.known_train_names(["20634", "16603"]) == {"20634": "Vande Bharat Express", "16603": "MAVELI EXPRESS"}
 
 
 def test_failed_lookup_is_not_cached():
@@ -114,3 +126,16 @@ class _Resp:
 
     async def text(self) -> str:
         return self._body
+
+
+def test_only_railyatri_requests_use_the_configured_proxy(monkeypatch):
+    monkeypatch.setenv("GATEAHEAD_RAILYATRI_PROXY", "http://user:pass@proxy.example:8080")
+    proxies = []
+
+    class Recording(_Session):
+        def get(self, url: str, **kwargs: object) -> "_Resp":
+            proxies.append((url.split("/")[2], kwargs.get("proxy")))
+            return super().get(url, **kwargs)
+
+    asyncio.run(erail.station_rows(Recording([_Resp(403), _Resp(200, _BOARD)]), "PAY", "Payyanur"))
+    assert proxies == [("www.railyatri.in", "http://user:pass@proxy.example:8080"), ("erail.in", None)]
